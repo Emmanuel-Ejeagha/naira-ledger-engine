@@ -12,6 +12,13 @@ public class TransactionRepository : ITransactionRepository
     public async Task<Transaction?> GetByIdWithEntriesAsync(Guid transactionId, CancellationToken cancellationToken) =>
         await _context.Transactions.Include(t => t.Entries).FirstOrDefaultAsync(t => t.Id == transactionId, cancellationToken);
 
+    public async Task<Transaction?> GetReversalByOriginalIdAsync(Guid originalTransactionId, CancellationToken cancellationToken) =>
+        await _context.Transactions
+            .Include(t => t.Entries)
+            .FirstOrDefaultAsync(
+                t => t.OriginalTransactionId == originalTransactionId && t.Type == TransactionType.Reversal,
+                cancellationToken);
+
     public async Task AddAsync(Transaction transaction, CancellationToken cancellationToken) =>
         await _context.Transactions.AddAsync(transaction, cancellationToken);
 

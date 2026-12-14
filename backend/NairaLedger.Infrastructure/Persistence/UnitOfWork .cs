@@ -22,6 +22,11 @@ public class UnitOfWork : IUnitOfWork
             // caller replays the stored response instead of surfacing a 500.
             throw new DuplicateIdempotencyKeyException();
         }
+        catch (DbUpdateException ex) when (IsReversalConflict(ex))
+        {
+            // The filtered unique index allows only one reversal per original.
+            throw new DuplicateReversalException();
+        }
     }
 
     public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
@@ -73,6 +78,17 @@ public class UnitOfWork : IUnitOfWork
         }
     }
 
+    public async Task LockTransactionAsync(Guid transactionId, CancellationToken cancellationToken = default)
+    {
+        if (_transaction is null)
+            throw new InvalidOperationException(
+                "Transaction locks can only be acquired inside a database transaction.");
+
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM \"Transactions\" WHERE \"Id\" = {transactionId} FOR UPDATE",
+            cancellationToken);
+    }
+
     private static bool IsIdempotencyConflict(DbUpdateException ex) =>
         ex.InnerException is PostgresException
         {
@@ -81,5 +97,15 @@ public class UnitOfWork : IUnitOfWork
         string.Equals(
             postgres.ConstraintName,
             "PK_IdempotencyRecords",
+            StringComparison.Ordinal);
+
+    private static bool IsReversalConflict(DbUpdateException ex) =>
+        ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation
+        } postgres &&
+        string.Equals(
+            postgres.ConstraintName,
+            "UX_Transactions_OriginalTransactionId",
             StringComparison.Ordinal);
 }

@@ -29,6 +29,12 @@ internal class TransactionConfiguration : IEntityTypeConfiguration<Transaction>
 
         builder.Property(t => t.InitiatedByUserId);
 
+        builder.Property(t => t.OriginalTransactionId);
+        builder.HasIndex(t => t.OriginalTransactionId)
+            .IsUnique()
+            .HasDatabaseName("UX_Transactions_OriginalTransactionId")
+            .HasFilter("\"OriginalTransactionId\" IS NOT NULL");
+
         builder.HasMany(t => t.Entries)
             .WithOne()
             .HasForeignKey("TransactionId")

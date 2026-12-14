@@ -31,4 +31,10 @@ public interface IUnitOfWork
     /// opposing transfers cannot deadlock each other.
     /// </summary>
     Task LockWalletsAsync(IReadOnlyCollection<Guid> walletIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Locks an original transaction row before its status and reversal linkage
+    /// are evaluated. This serializes duplicate reversals of the same transaction.
+    /// </summary>
+    Task LockTransactionAsync(Guid transactionId, CancellationToken cancellationToken = default);
 }

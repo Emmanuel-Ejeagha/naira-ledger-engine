@@ -36,6 +36,12 @@ public class Transaction : AggregateRoot
     public Guid? InitiatedByUserId { get; private set; }
 
     /// <summary>
+    /// For a reversal transaction, identifies the original transaction being reversed.
+    /// A filtered unique index guarantees at most one reversal per original transaction.
+    /// </summary>
+    public Guid? OriginalTransactionId { get; private set; }
+
+    /// <summary>
     /// Read-only collection of Ledger entries that constitute this transaction.
     /// </summary>
     public IReadOnlyCollection<LedgerEntry> Entries => _entries.AsReadOnly();
@@ -119,7 +125,14 @@ public class Transaction : AggregateRoot
             TransactionReference.Generate(),
             TransactionType.Reversal,
             reversedEntries,
-            initiatedBy);
+            initiatedBy)
+        {
+            OriginalTransactionId = original.Id
+        };
+
+        // The original remains in history but can no longer be reversed again.
+        // This state change is persisted atomically with the new reversal entries.
+        original.Status = TransactionStatus.Reversed;
 
         reversal.AddDomainEvent(new TransactionReversedEvent(reversal.Id, original.Id, $"Reversal of transaction {original.Reference.Value}"));
 
