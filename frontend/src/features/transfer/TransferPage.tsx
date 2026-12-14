@@ -11,12 +11,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { CheckCircle, ArrowLeftRight } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useWalletBalance } from '../dashboard/hooks/useDashboard';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 type Step = 'form' | 'confirm' | 'receipt';
-type TransferFormDataWithKey = TransferFormData & { idempotencyKey?: string };
 
 export default function TransferPage() {
   const walletId = useAuthStore((s) => s.walletId);
@@ -41,16 +41,15 @@ export default function TransferPage() {
   });
 
   const transferMutation = useMutation({
-    mutationFn: (data: TransferFormData) => executeTransfer(data as TransferRequest),
+    mutationFn: (data: TransferRequest) => executeTransfer(data),
     onSuccess: (data) => {
       setTransactionId(data.transactionId);
       setReversalWindow(true);
       setStep('receipt');
       toast.success('Transfer completed');
     },
-    onError: (err: any) => {
-      const message = err.response?.data?.error || err.message || 'Transfer failed';
-      toast.error(message);
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Transfer failed'));
       setStep('form');
     },
   });

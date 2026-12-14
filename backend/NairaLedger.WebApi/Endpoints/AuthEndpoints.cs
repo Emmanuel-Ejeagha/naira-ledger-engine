@@ -45,15 +45,27 @@ public static class AuthEndpoints
         .ProducesProblem(401)
         .RequireRateLimiting("strict");
 
+        authGroup.MapPost("/revoke", [Authorize] async (RevokeTokenCommand command, IMediator mediator) =>
+        {
+            await mediator.Send(command);
+            return Results.Ok(new { message = "Refresh token revoked." });
+        })
+        .WithSummary("Revoke a refresh token")
+        .WithDescription("Revokes the supplied refresh token. Only the token owner may revoke it.")
+        .Produces(200)
+        .ProducesProblem(401)
+        .RequireRateLimiting("strict");
+
         authGroup.MapPost("/change-password", [Authorize] async (ChangePasswordCommand command, IMediator mediator) =>
         {
             await mediator.Send(command);
             return Results.Ok(new { message = "Password changed successfully." });
         })
         .WithSummary("Change password")
-        .WithDescription("Changes the password for the currently authenticated user.")
+        .WithDescription("Changes the password for the currently authenticated user. All existing refresh tokens are revoked.")
         .Produces(200)
-        .ProducesProblem(400);
+        .ProducesProblem(400)
+        .RequireRateLimiting("strict");
 
         authGroup.MapPost("/send-verification-email", async (SendVerificationEmailCommand command, IMediator mediator, HttpContext httpcontext) =>
         {

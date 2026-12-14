@@ -35,5 +35,6 @@ global using NairaLedger.WebApi.Services;
 global using Serilog;
 global using Swashbuckle.AspNetCore.SwaggerGen;
 global using System.Net;
+global using System.Security.Claims;
 global using System.Text;
 global using System.Text.Json;

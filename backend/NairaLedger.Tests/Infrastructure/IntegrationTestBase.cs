@@ -10,13 +10,13 @@ public abstract class IntegrationTestBase : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        PostgresContainer = new PostgreSqlBuilder()
+        PostgresContainer = new PostgreSqlBuilder("postgres:16-alpine")
             .WithDatabase("naira_ledger_test")
             .WithUsername("test_user")
             .WithPassword("test_pass")
             .Build();
 
-        RedisContainer = new RedisBuilder()
+        RedisContainer = new RedisBuilder("redis:7-alpine")
             .Build();
 
         await PostgresContainer.StartAsync();
@@ -28,6 +28,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         var configBuilder = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["ASPNETCORE_ENVIRONMENT"] = "Development",
                 ["ConnectionStrings:DefaultConnection"] = PostgresContainer.GetConnectionString(),
                 ["Redis:ConnectionString"] = RedisContainer.GetConnectionString(),
                 ["Jwt:Secret"] = "AJnkfbcuuiJFjZRJkfnioNikloNknIKNDIOAkmnfnblnlnlnfaE",
@@ -50,6 +51,10 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         // Add application & infrastructure
         services.AddApplication();       
         services.AddInfrastructure(configuration);
+
+        // The production real-time notifier lives in WebApi and depends on SignalR.
+        // Tests exercise the outbox/event pipeline, so a no-op transport is enough.
+        services.AddScoped<IRealTimeNotifier, NoOpRealTimeNotifier>();
 
         // Add logging
         services.AddLogging();

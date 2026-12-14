@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend build and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Verify .NET 10 SDK
+        run: |
+          version="$(dotnet --version)"
+          echo "Using .NET SDK $version"
+          case "$version" in
+            10.*) ;;
+            *) echo "::error::The backend requires a .NET 10 SDK, found $version"; exit 1 ;;
+          esac
+
+      - name: Restore dependencies
+        run: dotnet restore NairaLedgerEngine.slnx
+
+      - name: Build
+        run: dotnet build NairaLedgerEngine.slnx -c Release --no-restore
+
+      # Ubuntu runners provide the Docker daemon required by Testcontainers.
+      - name: Run unit and integration tests
+        run: dotnet test NairaLedger.Tests/NairaLedger.Tests.csproj -c Release --no-build
+
+      - name: Fail on vulnerable NuGet dependencies
+        run: |
+          set -euo pipefail
+          for project in NairaLedger.WebApi/NairaLedger.WebApi.csproj NairaLedger.Tests/NairaLedger.Tests.csproj; do
+            report="$(mktemp)"
+            dotnet list "$project" package --vulnerable --include-transitive --format json > "$report"
+            vulnerability_count="$(jq '[.. | objects | .vulnerabilities? // empty | length] | add // 0' "$report")"
+            if [ "$vulnerability_count" -gt 0 ]; then
+              echo "::error::$project contains $vulnerability_count vulnerable package records."
+              exit 1
+            fi
+            echo "$project: no known vulnerable packages."
+            rm -f "$report"
+          done
+
+  docker:
+    name: Production Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build production image
+        # Validation only: never push or deploy from the CI workflow.
+        run: docker build --file backend/NairaLedger.WebApi/Dockerfile --tag naira-ledger-api:ci backend
+
+  frontend:
+    name: Frontend lint, typecheck, and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npx tsc --noEmit -p tsconfig.app.json
+
+      - name: Build
+        run: npm run build

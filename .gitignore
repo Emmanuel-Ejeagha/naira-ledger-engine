@@ -30,3 +30,13 @@
 /backend/NairaLedger.WebApi/obj/Debug/net10.0/NairaLedger.WebApi.AssemblyInfoInputs.cache
 /backend/NairaLedger.Domain/Class1.cs
 /.gitignore
+
+# ---- Local secrets / environment (never commit) ----
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/appsettings.*.local.json
+**/secrets.json

@@ -21,9 +21,9 @@ public static class WalletEndpoints
         .Produces<CreateWalletResponse>(200)
         .ProducesProblem(400);
 
-        walletGroup.MapGet("/{walletId:guid}", async (Guid walletId, IWalletRepository walletRepo) =>
+        walletGroup.MapGet("/{walletId:guid}", async (Guid walletId, WalletAccessGuard accessGuard) =>
         {
-            var wallet = await walletRepo.GetByIdAsync(walletId);
+            var wallet = await accessGuard.GetAccessibleWalletAsync(walletId);
             if (wallet is null) return Results.NotFound();
             return Results.Ok(new
             {
@@ -36,14 +36,13 @@ public static class WalletEndpoints
             });
         })
         .WithSummary("Get wallet details")
-        .WithDescription("Returns the wallet details for the given wallet ID.")
+        .WithDescription("Returns the wallet details. A user may only read their own wallet; admins may read any wallet.")
         .Produces(200)
         .Produces(404);
 
         walletGroup.MapGet("/me", async (
             IWalletRepository walletRepo,
-            IHttpContextAccessor httpContextAccessor,
-            IUserService userService) =>
+            IHttpContextAccessor httpContextAccessor) =>
                 {
                     var userIdClaim = httpContextAccessor.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                     if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
@@ -75,13 +74,16 @@ public static class WalletEndpoints
             return Results.Ok(result);
         })
         .WithSummary("Get wallet balance")
-        .WithDescription("Returns the current NGN balance of the specified wallet, computed from the ledger.")
+        .WithDescription("Returns the current NGN balance of the specified wallet, computed from the ledger. Only the owner or an admin may read it.")
         .Produces<WalletBalanceDto>(200)
+        .ProducesProblem(403)
         .ProducesProblem(404);
 
-        walletGroup.MapPost("/{walletId:guid}/fund", async (Guid walletId, InitiateFundingCommand command, IMediator mediator) =>
+        walletGroup.MapPost("/{walletId:guid}/fund", async (Guid walletId, InitiateFundingCommand command, IMediator mediator, WalletAccessGuard accessGuard) =>
         {
             if (command.WalletId != walletId) return Results.BadRequest("Wallet ID mismatch.");
+            if (!await accessGuard.CanAccessAsync(walletId)) return Results.NotFound();
+
             var result = await mediator.Send(command);
             return Results.Ok(result);
         })
@@ -89,7 +91,7 @@ public static class WalletEndpoints
         .WithDescription("Starts a Paystack payment session for the given amount and returns an authorization URL. The user must complete the payment on Paystack.")
         .Produces<InitiateFundingResponse>(200)
         .ProducesProblem(400)
+        .ProducesProblem(403)
         .RequireRateLimiting("moderate");
-
     }
 }

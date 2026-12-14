@@ -23,9 +23,13 @@ public class SendVerificationEmailCommandHandler : IRequestHandler<SendVerificat
 
     public async Task<Unit> Handle(SendVerificationEmailCommand request, CancellationToken cancellationToken)
     {
-        var user = await _userService.FindByEmailAsync(request.Email, cancellationToken) ?? throw new InvalidOperationException("User not found.");
-        if (user.EmailConfirmed)
-            throw new InvalidOperationException("Email is already verified.");
+        var user = await _userService.FindByEmailAsync(request.Email, cancellationToken);
+        if (user is null || user.EmailConfirmed)
+        {
+            // Do not reveal whether an address is registered or already verified.
+            _logger.LogInformation("Verification email requested for an ineligible address.");
+            return Unit.Value;
+        }
 
         var token = await _userService.GenerateEmailConfirmationTokenAsync(user.UserId, cancellationToken);
         var encodedToken = Uri.EscapeDataString(token);

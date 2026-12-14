@@ -16,9 +16,11 @@ public static class KycEndpoints
             return Results.Ok(new { message = "KYC submitted" });
         })
         .WithSummary("Submit KYC documents")
-        .WithDescription("Submits KYC information for the given wallet. The wallet KYC level will be upgraded to Tier1 upon submission.")
+        .WithDescription("Submits KYC information for the caller's own wallet. The wallet KYC level will be upgraded to Tier1 upon submission.")
         .Produces(200)
-        .ProducesProblem(400);
+        .ProducesProblem(400)
+        .ProducesProblem(403)
+        .RequireRateLimiting("moderate");
 
         kycGroup.MapPost("/approve", [Authorize(Roles = "Admin")] async (ApproveKycCommand command, IMediator mediator) =>
         {
@@ -31,7 +33,8 @@ public static class KycEndpoints
         .ProducesProblem(403)
         .RequireRateLimiting("strict");
 
-        kycGroup.MapGet("/pending", async (NairaLedgerDbContext db) =>
+        // C-03: pending KYC exposes PII and must never be anonymous.
+        kycGroup.MapGet("/pending", [Authorize(Roles = "Admin")] async (NairaLedgerDbContext db) =>
         {
             var wallets = await db.Wallets
                 .Where(w => w.KycLevel == KycLevel.Tier1)
@@ -47,6 +50,10 @@ public static class KycEndpoints
                 })
                 .ToListAsync();
             return Results.Ok(wallets);
-        });
+        })
+        .WithSummary("List pending KYC submissions (Admin)")
+        .WithDescription("Returns wallets awaiting KYC review. Restricted to administrators because it contains PII.")
+        .Produces(200)
+        .ProducesProblem(403);
     }
 }

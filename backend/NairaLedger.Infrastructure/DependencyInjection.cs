@@ -4,8 +4,14 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Connection string 'DefaultConnection' is missing. Configure " +
+                "ConnectionStrings:DefaultConnection (for example via the " +
+                "ConnectionStrings__DefaultConnection environment variable).");
+        }
 
         // Database
         services.AddDbContext<NairaLedgerDbContext>(options =>
@@ -34,56 +40,48 @@ public static class DependencyInjection
 
         // Redis
         var env = configuration["ASPNETCORE_ENVIRONMENT"] ?? "Production";
-        var redisConnection = configuration["Redis:ConnectionString"] ?? "localhost:6379";
-        if (env == "Development")
+        var isDevelopment = string.Equals(env, "Development", StringComparison.OrdinalIgnoreCase);
+        var redisConnection = configuration["Redis:ConnectionString"];
+        if (string.IsNullOrWhiteSpace(redisConnection))
+            throw new InvalidOperationException(
+                "Redis connection string is missing. Configure Redis:ConnectionString " +
+                "(for example via the Redis__ConnectionString environment variable).");
+
+        // ConfigurationOptions.Parse accepts both "host:port" and redis(s):// URIs,
+        // including credentials, without manual URI/credential splitting.
+        var redisOptions = ConfigurationOptions.Parse(redisConnection);
+        redisOptions.AbortOnConnectFail = false;
+        redisOptions.ConnectTimeout = 20000;
+        redisOptions.SyncTimeout = 15000;
+        redisOptions.AsyncTimeout = 15000;
+        redisOptions.KeepAlive = 60;
+        redisOptions.ReconnectRetryPolicy = new LinearRetry(5000);
+
+        if (!isDevelopment)
         {
-            services.AddSingleton<IConnectionMultiplexer>(ConnectionMultiplexer.Connect(redisConnection));
+            // Production Redis (for example ElastiCache) requires TLS. A rediss:// URI
+            // already enables it; otherwise default to TLS for safety.
+            redisOptions.Ssl = true;
+            redisOptions.SslProtocols = System.Security.Authentication.SslProtocols.Tls12
+                | System.Security.Authentication.SslProtocols.Tls13;
         }
-        else
+
+        var lazyRedis = new Lazy<IConnectionMultiplexer>(() =>
         {
-            var lazyRedis = new Lazy<IConnectionMultiplexer>(() =>
-            {
-                if (string.IsNullOrWhiteSpace(redisConnection))
-                    throw new InvalidOperationException("Redis connection string is missing or invalid.");
+            var multiplexer = ConnectionMultiplexer.Connect(redisOptions);
+            multiplexer.ErrorMessage += (_, args) =>
+                Console.Error.WriteLine($"Redis error: {args.Message}");
+            multiplexer.ConnectionFailed += (_, args) =>
+                Console.Error.WriteLine($"Redis connection failed: {args.Exception?.Message}");
+            return multiplexer;
+        });
 
-                var uri = new Uri(redisConnection);
-                var password = uri.UserInfo.Split(':').LastOrDefault() ?? "";
-                var host = uri.Host;
-                var port = uri.Port;
-
-                var options = new ConfigurationOptions
-                {
-                    EndPoints = { { host, port } },
-                    Password = password,
-                    Ssl = true,
-                    SslProtocols = System.Security.Authentication.SslProtocols.Tls12
-                             | System.Security.Authentication.SslProtocols.Tls13,
-                    AbortOnConnectFail = false,
-                    ConnectTimeout = 20000,
-                    SyncTimeout = 15000,
-                    AsyncTimeout = 15000,
-                    KeepAlive = 60,
-                    ReconnectRetryPolicy = new LinearRetry(5000)
-                };
-
-                var multiplexer = ConnectionMultiplexer.Connect(options);
-
-                multiplexer.ErrorMessage += (sender, args) =>
-                    Console.Error.WriteLine($"Redis error: {args.Message}");
-                multiplexer.ConnectionFailed += (sender, args) =>
-                    Console.Error.WriteLine($"Redis connection failed: {args.Exception?.Message}");
-
-                Console.WriteLine($"Redis connected: {multiplexer.IsConnected} to {host}:{port}");
-                return multiplexer;
-            });
-
-            services.AddSingleton<IConnectionMultiplexer>(_ => lazyRedis.Value);
-    }
+        services.AddSingleton<IConnectionMultiplexer>(_ => lazyRedis.Value);
 
         // Hangfire
         services.AddHangfire(config =>
             config.UsePostgreSqlStorage(
-                    connectionString,
+                    options => options.UseNpgsqlConnection(connectionString),
                     new PostgreSqlStorageOptions
                     {
                         DistributedLockTimeout = TimeSpan.FromSeconds(30),

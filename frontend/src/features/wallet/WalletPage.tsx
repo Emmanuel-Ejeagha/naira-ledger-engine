@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getWalletById } from '@/api/wallet';
-import { useAuthStore } from '@/stores/authStore';
+import type { WalletTag } from '@/types/wallet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,8 +17,12 @@ const kycLabels: Record<string, string> = {
   '3': 'Tier3',
 };
 
+const getWalletTagValue = (tag: WalletTag) => {
+  if (typeof tag === 'string') return tag;
+  return tag?.value ?? null;
+};
+
 export default function WalletPage() {
-  const { user } = useAuthStore();
   const walletId = localStorage.getItem('walletId');
   const [copied, setCopied] = useState(false);
 
@@ -31,8 +35,9 @@ export default function WalletPage() {
   const { data: balance, isLoading: balanceLoading } = useWalletBalance(walletId);
 
   const handleCopyTag = () => {
-    if (wallet?.tag) {
-      navigator.clipboard.writeText(wallet.tag);
+    const tag = getWalletTagValue(wallet?.tag ?? null);
+    if (tag) {
+      void navigator.clipboard.writeText(tag);
       setCopied(true);
       toast.success('Wallet tag copied');
       setTimeout(() => setCopied(false), 2000);
@@ -53,8 +58,8 @@ export default function WalletPage() {
     return <p className="text-destructive">Wallet not found.</p>;
   }
 
-  // Safe to access wallet here
-  const tagValue = (wallet.tag as any)?.value ?? wallet.tag ?? 'No tag';
+  // The API may return either a plain tag or the serialized value object.
+  const tagValue = getWalletTagValue(wallet.tag) ?? 'No tag';
 
   return (
     <div className="space-y-6">

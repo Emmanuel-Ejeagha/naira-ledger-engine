@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
 import { CheckCircle, XCircle } from 'lucide-react';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 export default function KycApprovalPage() {
   const queryClient = useQueryClient();
@@ -20,8 +21,8 @@ export default function KycApprovalPage() {
       queryClient.invalidateQueries({ queryKey: ['admin-kyc-pending'] });
       toast.success('KYC approved');
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.error || 'Approval failed');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Approval failed'));
     },
   });
 
@@ -31,8 +32,8 @@ export default function KycApprovalPage() {
       queryClient.invalidateQueries({ queryKey: ['admin-kyc-pending'] });
       toast.success('KYC rejected');
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.error || 'Rejection failed');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Rejection failed'));
     },
   });
 

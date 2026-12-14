@@ -34,7 +34,7 @@ public class PaystackServiceTests : IntegrationTestBase
         command.Should().NotBeNull();
         command!.WalletId.Should().Be(wallet.Id);
         command.Amount.Should().Be(5000);
-        command.IdempotencyKey.Value.Should().Be("ref-123");
+        command.IdempotencyKey.Should().Be("ref-123");
     }
 
     [Fact]

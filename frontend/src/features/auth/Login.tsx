@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -42,8 +43,8 @@ export default function LoginPage() {
 
       toast.success('Login successful');
       navigate('/dashboard');
-    } catch (err: any) {
-      const message = err.response?.data?.error || 'Invalid email or password';
+    } catch (err: unknown) {
+      const message = getApiErrorMessage(err, 'Invalid email or password');
       setServerError(message);
       toast.error(message);
 

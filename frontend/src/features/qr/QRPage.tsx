@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Download, Share2, QrCode } from 'lucide-react';
+import { Download, Share2 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 
 const qrSchema = z.object({
@@ -26,7 +26,6 @@ export default function QRPage() {
   const {
     register,
     handleSubmit,
-    watch,
     formState: { errors },
   } = useForm<QRFormData>({
     resolver: zodResolver(qrSchema),
@@ -43,7 +42,7 @@ export default function QRPage() {
       });
       const qr = await QRCode.toDataURL(paymentData, { width: 300, margin: 2 });
       setQrDataUrl(qr);
-    } catch (err) {
+    } catch {
       toast.error('Failed to generate QR');
     } finally {
       setIsGenerating(false);
@@ -70,7 +69,7 @@ export default function QRPage() {
         text: `Scan to pay me via NairaLedger (NGN)`,
         files: [file],
       });
-    } catch (err) {
+    } catch {
       toast.error('Share failed');
     }
   };

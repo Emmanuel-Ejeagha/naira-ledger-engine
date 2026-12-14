@@ -12,7 +12,7 @@ public record TransferCommand(
     Guid ToWalletId, 
     decimal Amount, 
     string IdempotencyKey)
-    : IRequest<TransferResponse>, IIdempotentCommand;
+    : IRequest<TransferResponse>;
 
 /// <summary>
 /// Result of a transfer operation.

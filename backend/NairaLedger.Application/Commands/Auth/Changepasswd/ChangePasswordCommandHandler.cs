@@ -8,11 +8,16 @@ namespace NairaLedger.Application.Commands.Auth;
 public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordCommand>
 {
     private readonly IUserService _userService;
+    private readonly IRefreshTokenStore _refreshTokenStore;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
-    public ChangePasswordCommandHandler(IUserService userService, IHttpContextAccessor httpContextAccessor)
+    public ChangePasswordCommandHandler(
+        IUserService userService,
+        IRefreshTokenStore refreshTokenStore,
+        IHttpContextAccessor httpContextAccessor)
     {
         _userService = userService;
+        _refreshTokenStore = refreshTokenStore;
         _httpContextAccessor = httpContextAccessor;
     }
 
@@ -23,5 +28,8 @@ public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordComman
             throw new UnauthorizedAccessException();
 
         await _userService.ChangePasswordAsync(userId, request.CurrentPassword, request.NewPassword, cancellationToken);
+
+        // Invalidate every existing refresh token so other sessions cannot outlive the change.
+        await _refreshTokenStore.RevokeAllForUserAsync(userId, cancellationToken);
     }
 }

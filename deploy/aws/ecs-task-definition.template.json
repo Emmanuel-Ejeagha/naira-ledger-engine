@@ -1,0 +1,65 @@
+{
+  "family": "naira-ledger-api",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "cpu": "512",
+  "memory": "1024",
+  "executionRoleArn": "${EXECUTION_ROLE_ARN}",
+  "taskRoleArn": "${TASK_ROLE_ARN}",
+  "containerDefinitions": [
+    {
+      "name": "naira-ledger-api",
+      "image": "${API_IMAGE_URI}",
+      "essential": true,
+      "portMappings": [
+        {
+          "name": "http",
+          "containerPort": 8080,
+          "hostPort": 8080,
+          "protocol": "tcp",
+          "appProtocol": "http"
+        }
+      ],
+      "environment": [
+        { "name": "ASPNETCORE_ENVIRONMENT", "value": "Production" },
+        { "name": "ASPNETCORE_HTTP_PORTS", "value": "8080" },
+        { "name": "Jwt__Issuer", "value": "NairaLedger" },
+        { "name": "Jwt__Audience", "value": "NairaLedgerUsers" },
+        { "name": "Jwt__AccessTokenExpirationMinutes", "value": "15" },
+        { "name": "FrontendBaseUrl", "value": "${FRONTEND_BASE_URL}" },
+        { "name": "Cors__AllowedOrigins__0", "value": "${FRONTEND_ORIGIN}" },
+        { "name": "ReverseProxy__TrustForwardedHeaders", "value": "true" },
+        { "name": "Swagger__Enabled", "value": "false" },
+        { "name": "Hangfire__DashboardEnabled", "value": "false" }
+      ],
+      "secrets": [
+        {
+          "name": "ConnectionStrings__DefaultConnection",
+          "valueFrom": "${DATABASE_CONNECTION_SECRET_ARN}"
+        },
+        {
+          "name": "Redis__ConnectionString",
+          "valueFrom": "${REDIS_CONNECTION_SECRET_ARN}"
+        },
+        {
+          "name": "Jwt__Secret",
+          "valueFrom": "${JWT_SECRET_ARN}"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "${LOG_GROUP_NAME}",
+          "awslogs-region": "${AWS_REGION}",
+          "awslogs-stream-prefix": "api"
+        }
+      },
+      "startTimeout": 120,
+      "stopTimeout": 30
+    }
+  ]
+}

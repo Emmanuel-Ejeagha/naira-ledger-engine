@@ -1,49 +1,45 @@
 ﻿namespace NairaLedger.Infrastructure.Services;
 
+/// <summary>
+/// Database-backed idempotency store. The database is the single source of truth;
+/// there is no Redis write path that could expose a response before the business
+/// transaction commits.
+/// </summary>
 public class IdempotencyStore : IIdempotencyStore
 {
     private readonly NairaLedgerDbContext _context;
-    private readonly IConnectionMultiplexer _redis;
-    private const string Prefix = "idem:";
 
-    public IdempotencyStore(NairaLedgerDbContext context, IConnectionMultiplexer redis)
+    public IdempotencyStore(NairaLedgerDbContext context) => _context = context;
+
+    public async Task<TResponse?> GetResponseAsync<TResponse>(
+        string key,
+        CancellationToken cancellationToken = default)
+        where TResponse : class
     {
-        _context = context;
-        _redis = redis;
+        var record = await _context.IdempotencyRecords
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Key == key, cancellationToken);
+
+        return record is null
+            ? null
+            : JsonSerializer.Deserialize<TResponse>(record.ResponseData);
     }
 
-    public async Task<IdempotentResponse?> GetResponseAsync(string key, CancellationToken cancellationToken)
+    public Task StoreResponseAsync<TResponse>(
+        string key,
+        TResponse response,
+        CancellationToken cancellationToken = default)
+        where TResponse : class
     {
-        // Check Redis first
-        var db = _redis.GetDatabase();
-        var redisKey = $"{Prefix}{key}";
-        var cached = await db.StringGetAsync(redisKey);
-        if (!cached.IsNullOrEmpty)
-        {
-            var json = cached.ToString();
-            return JsonSerializer.Deserialize<IdempotentResponse>(json);
-        }
-
-        // Fallback to DB
-        var record = await _context.IdempotencyRecords.FindAsync(new object[] { key }, cancellationToken);
-        if (record is null) return null;
-
-        var deserialized = JsonSerializer.Deserialize<IdempotentResponse>(record.ResponseData);
-        await db.StringSetAsync(redisKey, record.ResponseData, TimeSpan.FromHours(24));
-        return deserialized;
-    }
-
-    public async Task StoreResponseAsync(string key, IdempotentResponse response, CancellationToken cancellationToken)
-    {
-        var record = new IdempotencyRecord
+        // Staged only. The caller commits this record in the same database
+        // transaction as the transfer/funding it represents.
+        _context.IdempotencyRecords.Add(new IdempotencyRecord
         {
             Key = key,
-            ResponseData = JsonSerializer.Serialize(response)
-        };
-        _context.IdempotencyRecords.Add(record);
+            ResponseData = JsonSerializer.Serialize(response),
+            CreatedAt = DateTime.UtcNow
+        });
 
-        var db = _redis.GetDatabase();
-        var redisKey = $"{Prefix}{key}";
-        await db.StringSetAsync(redisKey, record.ResponseData, TimeSpan.FromHours(24));
+        return Task.CompletedTask;
     }
 }

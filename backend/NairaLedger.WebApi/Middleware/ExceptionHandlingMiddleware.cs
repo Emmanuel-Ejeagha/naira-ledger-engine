@@ -27,6 +27,7 @@ public class ExceptionHandlingMiddleware
             (HttpStatusCode statusCode, string message) = ex switch
             {
                 UnauthorizedAccessException => (HttpStatusCode.Unauthorized, ex.Message),
+                ForbiddenAccessException => (HttpStatusCode.Forbidden, ex.Message),
                 UserAlreadyExistsException => (HttpStatusCode.Conflict, ex.Message),
                 ValidationException => (HttpStatusCode.BadRequest, ex.Message),
                 InvalidOperationException when ex.Message.Contains("Insufficient") => (HttpStatusCode.BadRequest, ex.Message),

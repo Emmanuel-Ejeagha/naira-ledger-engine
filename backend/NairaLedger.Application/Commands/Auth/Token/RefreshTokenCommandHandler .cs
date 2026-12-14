@@ -30,18 +30,25 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, L
         if (storedUserId is null || storedUserId != userId)
             throw new UnauthorizedAccessException("Invalid refresh token.");
 
+        // Rotate: the presented refresh token can never be used again.
         await _refreshTokenStore.RevokeAsync(request.RefreshToken, cancellationToken);
 
         var user = await _userService.GetByIdAsync(userId, cancellationToken);
         if (user is null)
             throw new UnauthorizedAccessException("User not found.");
 
-        var claims = new[]
+        // Re-issue the full claim set. Roles must be reloaded on refresh, otherwise
+        // an admin would silently lose privileges until their next login.
+        var claims = new List<Claim>
         {
-            new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
-            new Claim(ClaimTypes.Email, user.Email),
-            new Claim(ClaimTypes.Name, user.FullName)
+            new(ClaimTypes.NameIdentifier, user.UserId.ToString()),
+            new(ClaimTypes.Email, user.Email),
+            new(ClaimTypes.Name, user.FullName),
+            new("email_verified", user.EmailConfirmed.ToString().ToLowerInvariant())
         };
+
+        var roles = await _userService.GetRolesAsync(user.UserId, cancellationToken);
+        claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
         var newAccessToken = _tokenService.GenerateAccessToken(claims);
         var newRefreshToken = _tokenService.GenerateRefreshToken();

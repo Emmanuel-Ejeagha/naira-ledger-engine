@@ -1,23 +1,23 @@
 ﻿namespace NairaLedger.Application.Interfaces;
 
 /// <summary>
-/// Persistence abstraction for idempotency records.
+/// Persists idempotent command outcomes. The store is transactional: records are
+/// staged in the current unit of work and committed atomically with the business
+/// data they describe.
 /// </summary>
 public interface IIdempotencyStore
 {
     /// <summary>
-    /// Checks whether the given idempotency key has already been processed.
-    /// Returns the stored response if found, otherwise null.
+    /// Returns the stored response for the given scoped key, or null when the key
+    /// has not been processed.
     /// </summary>
-    Task<IdempotentResponse?> GetResponseAsync(string key, CancellationToken cancellationToken);
+    Task<TResponse?> GetResponseAsync<TResponse>(string key, CancellationToken cancellationToken = default)
+        where TResponse : class;
 
     /// <summary>
-    /// Stores the response for a newly processed idempotency key.
+    /// Stages a response for the given scoped key. The caller must save the unit of
+    /// work so the record commits in the same transaction as the business change.
     /// </summary>
-    Task StoreResponseAsync(string key, IdempotentResponse response, CancellationToken cancellationToken);
+    Task StoreResponseAsync<TResponse>(string key, TResponse response, CancellationToken cancellationToken = default)
+        where TResponse : class;
 }
-
-/// <summary>
-/// Captures the outcome of an idempotent operation.
-/// </summary>
-public record IdempotentResponse(object? Result, string? Error);

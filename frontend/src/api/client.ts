@@ -58,7 +58,9 @@ apiClient.interceptors.response.use(
       }
 
       try {
-        const { data } = await axios.post('/api/v1/auth/refresh', {
+        // Use the same configured base URL as the API client (absolute in production).
+        const baseURL = (apiClient.defaults.baseURL as string) || '/api/v1';
+        const { data } = await axios.post(`${baseURL}/auth/refresh`, {
           accessToken: localStorage.getItem('accessToken'),
           refreshToken,
         });

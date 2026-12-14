@@ -6,17 +6,18 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 export default function AdminReversalPage() {
   const [transactionId, setTransactionId] = useState('');
 
   const mutation = useMutation({
     mutationFn: (id: string) => reverseTransaction(id),
-    onSuccess: (data: any) => {
+    onSuccess: (data) => {
       toast.success(`Transaction reversed: ${data.reversalTransactionId}`);
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.error || 'Reversal failed');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Reversal failed'));
     },
   });
 

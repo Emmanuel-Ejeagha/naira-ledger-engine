@@ -1,4 +1,7 @@
-﻿namespace NairaLedger.Application.Commands.FundWallet;
+﻿using NairaLedger.Application.Exceptions;
+using NairaLedger.Application.Idempotency;
+
+namespace NairaLedger.Application.Commands.FundWallet;
 
 /// <summary>
 /// Handles wallet funding by creating a balanced double‑entry transaction.
@@ -9,6 +12,7 @@ public class FundWalletCommandHandler : IRequestHandler<FundWalletCommand, FundW
     private readonly ITransactionRepository _transactionRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly INotificationService _notificationService;
+    private readonly IIdempotencyStore _idempotencyStore;
     private readonly ILogger<FundWalletCommandHandler> _logger;
 
     public FundWalletCommandHandler(
@@ -16,17 +20,32 @@ public class FundWalletCommandHandler : IRequestHandler<FundWalletCommand, FundW
         ITransactionRepository transactionRepository,
         IUnitOfWork unitOfWork,
         INotificationService notificationService,
+        IIdempotencyStore idempotencyStore,
         ILogger<FundWalletCommandHandler> logger)
     {
         _walletRepository = walletRepository;
         _transactionRepository = transactionRepository;
         _unitOfWork = unitOfWork;
         _notificationService = notificationService;
+        _idempotencyStore = idempotencyStore;
         _logger = logger;
     }
 
     public async Task<FundWalletResponse> Handle(FundWalletCommand request, CancellationToken cancellationToken)
     {
+        var idempotencyKey = IdempotencyKeyScope.Create(
+            $"funding:{request.WalletId:N}",
+            request.IdempotencyKey);
+
+        var replay = await _idempotencyStore.GetResponseAsync<FundWalletResponse>(idempotencyKey, cancellationToken);
+        if (replay is not null)
+        {
+            _logger.LogInformation(
+                "Replayed funding for wallet {WalletId} using idempotency key {IdempotencyKey}.",
+                request.WalletId, idempotencyKey);
+            return replay;
+        }
+
         var wallet = await _walletRepository.GetByIdAsync(request.WalletId, cancellationToken);
         if (wallet is null)
             throw new InvalidOperationException($"Wallet {request.WalletId} not found.");
@@ -45,25 +64,56 @@ public class FundWalletCommandHandler : IRequestHandler<FundWalletCommand, FundW
 
         var transaction = new Transaction(reference, TransactionType.Funding, entries, null);
 
+        // Balance is derived later via query. We return 0 for now; the client queries separately.
+        var response = new FundWalletResponse(transaction.Id, 0, "Wallet funded successfully.");
+
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
+            await _unitOfWork.LockWalletsAsync(new[] { request.WalletId }, cancellationToken);
             await _transactionRepository.AddAsync(transaction, cancellationToken);
+            await _idempotencyStore.StoreResponseAsync(idempotencyKey, response, cancellationToken);
+
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
-            await _notificationService.SendToUserAsync(wallet.UserId.Value, $"Your wallet has been credited with NGN {request.Amount:N2}.", cancellationToken);
+        }
+        catch (DuplicateIdempotencyKeyException)
+        {
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
 
-            _logger.LogInformation(
-                "Funded wallet {WalletId} with {Amount} NGN (TxRef: {Ref})",
-                request.WalletId, request.Amount, reference.Value);
+            var stored = await _idempotencyStore.GetResponseAsync<FundWalletResponse>(idempotencyKey, cancellationToken);
+            if (stored is not null)
+            {
+                _logger.LogInformation(
+                    "Concurrent funding with idempotency key {IdempotencyKey} replayed the winning response.",
+                    idempotencyKey);
+                return stored;
+            }
 
-            // Balance is derived later via query. We return 0 for now; the client queries separately.
-            return new FundWalletResponse(transaction.Id, 0, "Wallet funded successfully.");
+            throw;
         }
         catch
         {
             await _unitOfWork.RollbackTransactionAsync(cancellationToken);
             throw;
         }
+
+        _logger.LogInformation(
+            "Funded wallet {WalletId} with {Amount} NGN (TxRef: {Ref})",
+            request.WalletId, request.Amount, reference.Value);
+
+        try
+        {
+            await _notificationService.SendToUserAsync(
+                wallet.UserId.Value,
+                $"Your wallet has been credited with NGN {request.Amount:N2}.",
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Funding {TransactionId} committed but real-time notification failed.", transaction.Id);
+        }
+
+        return response;
     }
 }

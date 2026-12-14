@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { MailCheck, Loader2, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 export default function UnverifiedPage() {
   const location = useLocation();
@@ -17,8 +18,8 @@ export default function UnverifiedPage() {
     try {
       await sendVerificationEmail(email);
       toast.success('Verification email sent!');
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to resend email');
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err, 'Failed to resend email'));
     } finally {
       setSending(false);
     }

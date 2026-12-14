@@ -6,7 +6,18 @@ public class NairaLedgerDbContextFactory : IDesignTimeDbContextFactory<NairaLedg
 {
     public NairaLedgerDbContext CreateDbContext(string[] args)
     {
-        var connectionString = "Host=localhost;Database=NairaLedgerDev;Username=nairawallet;Password=nairawallet_dev";
+        // Design-time tooling must never embed credentials. Supply the connection
+        // string through configuration, for example:
+        //   set ConnectionStrings__DefaultConnection=Host=localhost;...
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? Environment.GetEnvironmentVariable("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "A design-time connection string is required. Set the " +
+                "ConnectionStrings__DefaultConnection environment variable before running EF commands.");
+        }
 
         var optionsBuilder = new DbContextOptionsBuilder<NairaLedgerDbContext>();
         optionsBuilder.UseNpgsql(connectionString);
