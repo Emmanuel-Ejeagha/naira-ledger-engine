@@ -1,4 +1,4 @@
-﻿
+﻿using NairaLedger.Infrastructure.Services;
 
 namespace NairaLedger.Tests.Infrastructure;
 
@@ -51,6 +51,11 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         // Add application & infrastructure
         services.AddApplication();       
         services.AddInfrastructure(configuration);
+
+        // Keep external email delivery out of integration tests. The SMTP service
+        // uses localhost:1025 from the test configuration and exercises failure
+        // propagation without calling SendGrid.
+        services.AddScoped<IEmailService, EmailService>();
 
         // The production real-time notifier lives in WebApi and depends on SignalR.
         // Tests exercise the outbox/event pipeline, so a no-op transport is enough.

@@ -10,6 +10,7 @@ public class FundWalletCommandTests
     private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
     private readonly Mock<INotificationService> _notificationMock = new();
     private readonly Mock<IIdempotencyStore> _idempotencyStoreMock = new();
+    private readonly Mock<IEmailService> _emailServiceMock = new();
     private readonly Mock<ILogger<FundWalletCommandHandler>> _loggerMock = new();
     private readonly FundWalletCommandHandler _handler;
 
@@ -25,6 +26,7 @@ public class FundWalletCommandTests
             _unitOfWorkMock.Object,
             _notificationMock.Object,
             _idempotencyStoreMock.Object,
+            _emailServiceMock.Object,
             _loggerMock.Object);
     }
 

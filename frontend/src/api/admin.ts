@@ -2,7 +2,7 @@ import apiClient from './client';
 
 export interface PendingKycWallet {
   id: string;
-  userId: string;
+  userId: string | { value: string };
   tag: string | null;
   kycLevel: string;
   createdAt: string;

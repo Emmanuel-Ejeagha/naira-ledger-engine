@@ -1,6 +1,8 @@
 using NairaLedger.Infrastructure.Persistence;
 using NairaLedger.Domain.Enums;
 using NairaLedger.Application.Commands.Admin;
+using NairaLedger.Application.Interfaces;
+using NairaLedger.Domain.Interfaces;
 
 namespace NairaLedger.WebApi.Endpoints;
 
@@ -9,7 +11,7 @@ public static class AdminEndpoints
     public static void MapAdminEndpoints(this WebApplication app)
     {
         var adminGroup = app.MapGroup("/api/v1/admin")
-            .RequireAuthorization("Admin")   // policy name
+            .RequireAuthorization("Admin")
             .WithTags("Admin");
 
         // Get wallets with pending KYC (Tier1)
@@ -19,34 +21,55 @@ public static class AdminEndpoints
                 .Where(w => w.KycLevel == KycLevel.Tier1)
                 .Select(w => new {
                     w.Id,
-                    w.UserId,
+                    w.UserId.Value,
                     Tag = w.Tag != null ? w.Tag.Value : null,
                     w.KycLevel,
-                    w.CreatedAt
+                    w.CreatedAt,
+                    w.KycFullName,
+                    w.KycIdNumber,
+                    w.KycIdType
                 })
                 .ToListAsync();
             return Results.Ok(wallets);
         })
         .WithSummary("Get wallets with pending KYC (Tier1)");
 
-        // Approve KYC
-        adminGroup.MapPost("/kyc/approve/{walletId:guid}", async (Guid walletId, NairaLedgerDbContext db) =>
+        // Approve KYC (with email)
+        adminGroup.MapPost("/kyc/approve/{walletId:guid}", async (Guid walletId, NairaLedgerDbContext db, IEmailService emailService, IWalletRepository walletRepo) =>
         {
             var wallet = await db.Wallets.FindAsync(walletId);
             if (wallet is null) return Results.NotFound();
-            wallet.VerifyKyc(KycLevel.Tier2);   // upgrade to Tier2
+            wallet.VerifyKyc(KycLevel.Tier2);
             await db.SaveChangesAsync();
+
+            try
+            {
+                var ownerInfo = await walletRepo.GetOwnerInfoAsync(walletId);
+                if (ownerInfo is not null)
+                    await emailService.SendKycApprovedEmailAsync(ownerInfo.Email, ownerInfo.FullName, CancellationToken.None);
+            }
+            catch { /* ignore email errors */ }
+
             return Results.Ok(new { message = "KYC approved" });
         })
         .WithSummary("Approve KYC (upgrade to Tier2)");
 
-        // Reject KYC (set back to Unverified)
-        adminGroup.MapPost("/kyc/reject/{walletId:guid}", async (Guid walletId, NairaLedgerDbContext db) =>
+        // Reject KYC (with email)
+        adminGroup.MapPost("/kyc/reject/{walletId:guid}", async (Guid walletId, NairaLedgerDbContext db, IEmailService emailService, IWalletRepository walletRepo) =>
         {
             var wallet = await db.Wallets.FindAsync(walletId);
             if (wallet is null) return Results.NotFound();
-            wallet.RejectKyc();   // method we'll add below
+            wallet.RejectKyc();
             await db.SaveChangesAsync();
+
+            try
+            {
+                var ownerInfo = await walletRepo.GetOwnerInfoAsync(walletId);
+                if (ownerInfo is not null)
+                    await emailService.SendKycRejectedEmailAsync(ownerInfo.Email, ownerInfo.FullName, "KYC documents not satisfactory.", CancellationToken.None);
+            }
+            catch { }
+
             return Results.Ok(new { message = "KYC rejected" });
         })
         .WithSummary("Reject KYC (set to Unverified)");
@@ -60,6 +83,7 @@ public static class AdminEndpoints
         })
         .WithSummary("Reverse a transaction (Admin)");
 
+        // Create admin user
         adminGroup.MapPost("/users/create-admin", async (CreateAdminUserCommand command, IMediator mediator) =>
         {
             var result = await mediator.Send(command);

@@ -13,6 +13,7 @@ public class FundWalletCommandHandler : IRequestHandler<FundWalletCommand, FundW
     private readonly IUnitOfWork _unitOfWork;
     private readonly INotificationService _notificationService;
     private readonly IIdempotencyStore _idempotencyStore;
+    private readonly IEmailService _emailService;
     private readonly ILogger<FundWalletCommandHandler> _logger;
 
     public FundWalletCommandHandler(
@@ -21,6 +22,7 @@ public class FundWalletCommandHandler : IRequestHandler<FundWalletCommand, FundW
         IUnitOfWork unitOfWork,
         INotificationService notificationService,
         IIdempotencyStore idempotencyStore,
+        IEmailService emailService,
         ILogger<FundWalletCommandHandler> logger)
     {
         _walletRepository = walletRepository;
@@ -28,6 +30,7 @@ public class FundWalletCommandHandler : IRequestHandler<FundWalletCommand, FundW
         _unitOfWork = unitOfWork;
         _notificationService = notificationService;
         _idempotencyStore = idempotencyStore;
+        _emailService = emailService;
         _logger = logger;
     }
 
@@ -53,7 +56,6 @@ public class FundWalletCommandHandler : IRequestHandler<FundWalletCommand, FundW
             throw new InvalidOperationException("Cannot fund an inactive wallet.");
 
         var bankWalletId = new Guid("00000000-0000-0000-0000-000000000001");
-
         var reference = TransactionReference.Generate();
 
         var entries = new List<LedgerEntry>
@@ -63,8 +65,6 @@ public class FundWalletCommandHandler : IRequestHandler<FundWalletCommand, FundW
         };
 
         var transaction = new Transaction(reference, TransactionType.Funding, entries, null);
-
-        // Balance is derived later via query. We return 0 for now; the client queries separately.
         var response = new FundWalletResponse(transaction.Id, 0, "Wallet funded successfully.");
 
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
@@ -101,6 +101,22 @@ public class FundWalletCommandHandler : IRequestHandler<FundWalletCommand, FundW
         _logger.LogInformation(
             "Funded wallet {WalletId} with {Amount} NGN (TxRef: {Ref})",
             request.WalletId, request.Amount, reference.Value);
+
+        // Funding is already committed. Email and real-time delivery are independent,
+        // best-effort notifications and must not cause a duplicate financial retry.
+        try
+        {
+            var ownerInfo = await _walletRepository.GetOwnerInfoAsync(wallet.Id, cancellationToken);
+            if (ownerInfo is not null)
+            {
+                await _emailService.SendWalletFundedEmailAsync(
+                    ownerInfo.Email, ownerInfo.FullName, request.Amount, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to send funding email for wallet {WalletId}", request.WalletId);
+        }
 
         try
         {
