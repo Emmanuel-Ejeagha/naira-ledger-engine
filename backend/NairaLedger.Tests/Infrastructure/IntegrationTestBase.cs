@@ -52,6 +52,10 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         services.AddApplication();       
         services.AddInfrastructure(configuration);
 
+        // Financial handlers receive an authenticated administrator through the
+        // same Application abstraction used by the WebApi.
+        services.AddScoped<ICurrentUser, TestCurrentUser>();
+
         // Keep external email delivery out of integration tests. The SMTP service
         // uses localhost:1025 from the test configuration and exercises failure
         // propagation without calling SendGrid.

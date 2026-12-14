@@ -19,6 +19,11 @@ public interface ITransactionRepository
     Task<Transaction?> GetByIdWithEntriesAsync(Guid  transactionId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Retrieves the reversal linked to an original transaction, if one exists.
+    /// </summary>
+    Task<Transaction?> GetReversalByOriginalIdAsync(Guid originalTransactionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Persists a new transaction.
     /// </summary>
     /// <param name="transaction">The transaction to be added.</param>

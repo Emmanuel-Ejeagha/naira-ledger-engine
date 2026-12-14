@@ -17,7 +17,7 @@ namespace NairaLedger.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.8")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -137,6 +137,9 @@ namespace NairaLedger.Infrastructure.Migrations
                     b.Property<Guid?>("InitiatedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("OriginalTransactionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -153,6 +156,11 @@ namespace NairaLedger.Infrastructure.Migrations
                         .HasColumnType("character varying(30)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OriginalTransactionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Transactions_OriginalTransactionId")
+                        .HasFilter("\"OriginalTransactionId\" IS NOT NULL");
 
                     b.HasIndex("Reference")
                         .IsUnique();
