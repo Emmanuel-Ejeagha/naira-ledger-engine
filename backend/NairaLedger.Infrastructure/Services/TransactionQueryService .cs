@@ -1,4 +1,6 @@
-﻿namespace NairaLedger.Infrastructure.Services;
+﻿using System.Globalization;
+
+namespace NairaLedger.Infrastructure.Services;
 
 /// <inheritdoc />
 public class TransactionQueryService : ITransactionQueryService
@@ -19,8 +21,13 @@ public class TransactionQueryService : ITransactionQueryService
         if (!string.IsNullOrEmpty(cursor))
         {
             var parts = cursor.Split('|');
-            if (parts.Length == 2 && DateTime.TryParse(parts[0], out var ts) && Guid.TryParse(parts[1], out var id))
+            if (parts.Length == 2
+                && DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out var cursorTime)
+                && Guid.TryParse(parts[1], out var id))
             {
+                // Npgsql timestamptz parameters must be UTC. DateTime.TryParse can
+                // produce Kind=Local for the round-trip cursor on the host machine.
+                var ts = cursorTime.UtcDateTime;
                 query = query.Where(t =>
                     t.CreatedAt < ts || (t.CreatedAt == ts && t.Id.CompareTo(id) < 0));
             }

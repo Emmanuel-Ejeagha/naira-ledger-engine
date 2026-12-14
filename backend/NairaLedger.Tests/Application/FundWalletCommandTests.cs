@@ -8,15 +8,25 @@ public class FundWalletCommandTests
     private readonly Mock<IWalletRepository> _walletRepoMock = new();
     private readonly Mock<ITransactionRepository> _transactionRepoMock = new();
     private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
+    private readonly Mock<INotificationService> _notificationMock = new();
+    private readonly Mock<IIdempotencyStore> _idempotencyStoreMock = new();
+    private readonly Mock<IEmailService> _emailServiceMock = new();
     private readonly Mock<ILogger<FundWalletCommandHandler>> _loggerMock = new();
     private readonly FundWalletCommandHandler _handler;
 
     public FundWalletCommandTests()
     {
+        _idempotencyStoreMock
+            .Setup(s => s.GetResponseAsync<FundWalletResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((FundWalletResponse?)null);
+
         _handler = new FundWalletCommandHandler(
             _walletRepoMock.Object,
             _transactionRepoMock.Object,
             _unitOfWorkMock.Object,
+            _notificationMock.Object,
+            _idempotencyStoreMock.Object,
+            _emailServiceMock.Object,
             _loggerMock.Object);
     }
 
@@ -29,9 +39,10 @@ public class FundWalletCommandTests
 
         _walletRepoMock.Setup(r => r.GetByIdAsync(walletId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(wallet);
-        _unitOfWorkMock.Setup(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()));
         _unitOfWorkMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-        _unitOfWorkMock.Setup(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()));
+        _notificationMock
+            .Setup(n => n.SendToUserAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
 
         var command = new FundWalletCommand(walletId, 5000, new IdempotencyKey(Guid.NewGuid().ToString()));
 
@@ -44,6 +55,52 @@ public class FundWalletCommandTests
         _transactionRepoMock.Verify(
             r => r.AddAsync(It.IsAny<Transaction>(), It.IsAny<CancellationToken>()),
             Times.Once);
+        _idempotencyStoreMock.Verify(
+            s => s.StoreResponseAsync(It.IsAny<string>(), It.IsAny<FundWalletResponse>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WithStoredResponse_ShouldReplayWithoutStartingTransaction()
+    {
+        var walletId = Guid.NewGuid();
+        var stored = new FundWalletResponse(Guid.NewGuid(), 0, "Wallet funded successfully.");
+
+        _idempotencyStoreMock
+            .Setup(s => s.GetResponseAsync<FundWalletResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stored);
+
+        var command = new FundWalletCommand(walletId, 5000, "same-key");
+
+        var response = await _handler.Handle(command, CancellationToken.None);
+
+        response.Should().Be(stored);
+        _unitOfWorkMock.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _transactionRepoMock.Verify(r => r.AddAsync(It.IsAny<Transaction>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenConcurrentDuplicateWins_ShouldReturnStoredResponse()
+    {
+        var walletId = Guid.NewGuid();
+        var stored = new FundWalletResponse(Guid.NewGuid(), 0, "Wallet funded successfully.");
+
+        _walletRepoMock.Setup(r => r.GetByIdAsync(walletId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateWallet(walletId, isActive: true));
+        _unitOfWorkMock
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DuplicateIdempotencyKeyException());
+        _idempotencyStoreMock
+            .SetupSequence(s => s.GetResponseAsync<FundWalletResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((FundWalletResponse?)null)
+            .ReturnsAsync(stored);
+
+        var command = new FundWalletCommand(walletId, 100, "racing-key");
+
+        var response = await _handler.Handle(command, CancellationToken.None);
+
+        response.Should().Be(stored);
+        _unitOfWorkMock.Verify(u => u.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

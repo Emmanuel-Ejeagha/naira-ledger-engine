@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { initiateFunding, verifyPayment } from '@/api/funding';
 import { useForm } from 'react-hook-form';
@@ -15,6 +15,7 @@ import { CheckCircle, XCircle, ExternalLink, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import BalanceCard from '../dashboard/components/BalanceCard';
 import { useWalletBalance } from '@/hooks/useDashboard';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 export default function FundingPage() {
   const walletId = useAuthStore((s) => s.walletId);
@@ -47,16 +48,15 @@ export default function FundingPage() {
       setReference(data.reference);
       toast.success('Payment link generated');
     },
-    onError: (err: any) => {
-      console.error('Funding initiation error:', err);  // 👈 View error in browser console
-      const message = err.response?.data?.error || err.message || 'Initiation failed';
-      toast.error(message);
+    onError: (err: unknown) => {
+      console.error('Funding initiation error:', err);
+      toast.error(getApiErrorMessage(err, 'Initiation failed'));
     },
   });
 
   const verifyMutation = useMutation({
     mutationFn: () => verifyPayment(reference!),
-    onSuccess: (data: any) => {
+    onSuccess: (data) => {
       if (data.status === 'success') {
         setVerifyStatus('success');
         toast.success('Payment verified!');

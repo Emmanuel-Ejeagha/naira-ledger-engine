@@ -17,7 +17,9 @@ public static class OutboxMessageSaver
             {
                 var outboxMessage = new OutboxMessage
                 {
-                    EventType = domainEvent.GetType().AssemblyQualifiedName!,
+                    // Full name only: assembly versions change on deploy, and an
+                    // AssemblyQualifiedName would then fail to resolve.
+                    EventType = domainEvent.GetType().FullName!,
                     EventData = JsonSerializer.Serialize(domainEvent, domainEvent.GetType())
                 };
                 context.OutboxMessages.Add(outboxMessage);

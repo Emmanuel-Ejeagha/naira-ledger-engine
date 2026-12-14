@@ -10,4 +10,6 @@ public class OutboxMessage
     public string EventData { get; set; } = default!;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ProcessedAt { get; set; }
+    public int Attempts { get; set; }
+    public string? Error { get; set; }
 }

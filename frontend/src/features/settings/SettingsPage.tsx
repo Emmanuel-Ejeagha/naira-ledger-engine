@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { useMutation } from '@tanstack/react-query';
 import apiClient from '@/api/client';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 const profileSchema = z.object({
   fullName: z.string().min(2, 'Name is required'),
@@ -47,7 +48,7 @@ export default function SettingsPage() {
   const updateProfileMutation = useMutation({
     mutationFn: (data: ProfileFormData) => apiClient.put('/auth/profile', data),
     onSuccess: () => toast.success('Profile updated'),
-    onError: (err: any) => toast.error(err.response?.data?.error || 'Update failed'),
+    onError: (err: unknown) => toast.error(getApiErrorMessage(err, 'Update failed')),
   });
 
   const changePasswordMutation = useMutation({
@@ -60,7 +61,7 @@ export default function SettingsPage() {
       toast.success('Password changed');
       passwordForm.reset();
     },
-    onError: (err: any) => toast.error(err.response?.data?.error || 'Change failed'),
+    onError: (err: unknown) => toast.error(getApiErrorMessage(err, 'Change failed')),
   });
 
   const onProfileSubmit = (data: ProfileFormData) => updateProfileMutation.mutate(data);

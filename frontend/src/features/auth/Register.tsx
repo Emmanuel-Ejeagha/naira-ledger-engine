@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema, type RegisterFormData } from '@/lib/validations/auth';
 import { useAuthStore } from '@/stores/authStore';
@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { toast } from 'sonner';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import PasswordStrengthMeter from '@/components/PasswordStrengthMeter';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -23,13 +24,13 @@ export default function RegisterPage() {
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     formState: { errors },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
   });
 
-  const passwordValue = watch('password', '');
+  const passwordValue = useWatch({ control, name: 'password', defaultValue: '' });
 
   const onSubmit = async (data: RegisterFormData) => {
     setIsSubmitting(true);
@@ -43,8 +44,8 @@ export default function RegisterPage() {
           message: result?.message || 'Please check your email to verify your account.',
         },
       });
-    } catch (err: any) {
-      const message = err.response?.data?.error || 'Registration failed';
+    } catch (err: unknown) {
+      const message = getApiErrorMessage(err, 'Registration failed');
       setServerError(message);
       toast.error(message);
     } finally {

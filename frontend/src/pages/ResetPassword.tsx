@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 const schema = z.object({
   newPassword: z.string().min(8, 'Must be at least 8 characters'),
@@ -46,8 +47,8 @@ export default function ResetPasswordPage() {
       await resetPassword(userId, token, data.newPassword, email);
       setStatus('success');
       toast.success('Password reset successful!');
-    } catch (err: any) {
-      setErrorMessage(err.response?.data?.error || 'Reset failed. The link may have expired.');
+    } catch (err: unknown) {
+      setErrorMessage(getApiErrorMessage(err, 'Reset failed. The link may have expired.'));
       setStatus('error');
     }
   };

@@ -20,6 +20,9 @@ export const initiateFunding = (walletId: string, data: InitiateFundingRequest) 
     })
     .then((res) => res.data);
 
-// Placeholder for verification (not used yet)
+export interface VerifyPaymentResponse {
+  status: string;
+}
+
 export const verifyPayment = (reference: string) =>
-  apiClient.get(`/paystack/verify/${reference}`).then((res) => res.data);
+  apiClient.get<VerifyPaymentResponse>(`/paystack/verify/${reference}`).then((res) => res.data);

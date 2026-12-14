@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getTransactions, type TransactionFilters } from '@/api/transactions';
-import type { TransactionDto } from '@/types/transaction';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,8 +18,9 @@ const PAGE_SIZE = 10;
 
 export default function TransactionsPage() {
   const walletId = useAuthStore((s) => s.walletId);
-  const [cursor, setCursor] = useState<string | undefined>(undefined);
-  const [history, setHistory] = useState<TransactionDto[][]>([]);
+  const [cursorStack, setCursorStack] = useState<(string | undefined)[]>([undefined]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const cursor = cursorStack[pageIndex];
 
   // Filters
   const [search, setSearch] = useState('');
@@ -45,22 +45,6 @@ export default function TransactionsPage() {
     placeholderData: keepPreviousData,
   });
   useEffect(() => {
-    if (data) {
-      setHistory(prev => {
-        const newHistory = [...prev];
-        if (cursor) {
-          const existingIndex = newHistory.findIndex(page => page[0]?.transactionId === data.items[0]?.transactionId);
-          if (existingIndex >= 0) newHistory[existingIndex] = data.items;
-          else newHistory.push(data.items);
-        } else {
-          return [data.items];
-        }
-        return newHistory;
-      });
-    }
-  }, [data, cursor]);
-
-  useEffect(() => {
     if (isError) toast.error('Failed to load transactions');
   }, [isError]);
 
@@ -68,34 +52,37 @@ export default function TransactionsPage() {
   const currentPageItems = data?.items ?? [];
   const isEmpty = !isLoading && currentPageItems.length === 0;
 
+  const resetPagination = () => {
+    setCursorStack([undefined]);
+    setPageIndex(0);
+  };
+
   const handleNextPage = () => {
     if (hasNextPage && data?.nextCursor) {
-      setCursor(data.nextCursor);
+      const nextCursor = data.nextCursor;
+      setCursorStack((prev) => [...prev.slice(0, pageIndex + 1), nextCursor]);
+      setPageIndex((prev) => prev + 1);
     }
   };
 
   const handlePrevPage = () => {
-    setCursor(undefined);
-    setHistory([]);
+    setPageIndex((prev) => Math.max(0, prev - 1));
   };
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(e.target.value);
-    setCursor(undefined);
-    setHistory([]);
+    resetPagination();
   };
 
   const handleTypeChange = (value: string | null) => {
     setType(value || 'all');
-    setCursor(undefined);
-    setHistory([]);
+    resetPagination();
   };
 
   const handleDateChange = (field: 'dateFrom' | 'dateTo', value: string) => {
     if (field === 'dateFrom') setDateFrom(value);
     else setDateTo(value);
-    setCursor(undefined);
-    setHistory([]);
+    resetPagination();
   };
 
   const handleExportCSV = () => {
@@ -251,12 +238,12 @@ export default function TransactionsPage() {
               variant="outline"
               size="sm"
               onClick={handlePrevPage}
-              disabled={history.length <= 1 && !cursor}
+              disabled={pageIndex === 0}
             >
               <ChevronLeft className="h-4 w-4 mr-1" /> Previous
             </Button>
             <span className="text-sm text-muted-foreground">
-              Page {history.length} {isFetching && '(loading...)'}
+              Page {pageIndex + 1} {isFetching && '(loading...)'}
             </span>
             <Button
               variant="outline"

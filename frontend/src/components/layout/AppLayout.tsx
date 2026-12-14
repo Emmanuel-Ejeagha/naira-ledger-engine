@@ -3,12 +3,10 @@ import Sidebar from './Sidebar';
 import MobileSidebar from './MobileSidebar';
 import Header from './Header';
 import Footer from './Footer';
-import { useSidebarStore } from '@/stores/sidebarStore';
 import { useUserWallet } from '@/hooks/useUserWallet';
 
 export default function AppLayout() {
-  const isCollapsed = useSidebarStore((s) => s.isCollapsed);
-  useUserWallet(); 
+  useUserWallet();
 
   return (
     <div className="flex h-screen">

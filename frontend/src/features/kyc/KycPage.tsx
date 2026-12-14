@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { ShieldCheck, Clock, CheckCircle, Upload, AlertTriangle } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 const kycFormSchema = z.object({
   fullName: z.string().min(2, 'Full name is required'),
@@ -51,8 +52,8 @@ export default function KycPage() {
       queryClient.invalidateQueries({ queryKey: ['kyc', walletId] });
       reset();
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.error || 'Submission failed');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Submission failed'));
     },
   });
 

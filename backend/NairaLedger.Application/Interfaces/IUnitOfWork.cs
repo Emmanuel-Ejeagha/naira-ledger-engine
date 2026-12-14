@@ -24,4 +24,11 @@ public interface IUnitOfWork
     /// Rolls back the current transaction.
     /// </summary>
     Task RollbackTransactionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Acquires row-level locks on the supplied wallets for the duration of the
+    /// current transaction. Locks are always taken in a deterministic order so
+    /// opposing transfers cannot deadlock each other.
+    /// </summary>
+    Task LockWalletsAsync(IReadOnlyCollection<Guid> walletIds, CancellationToken cancellationToken = default);
 }

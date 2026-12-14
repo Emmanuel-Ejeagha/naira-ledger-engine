@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Bell, CheckCheck, Loader2 } from 'lucide-react';
-import { useSignalRContext } from '../../components/SignalRProvider';
+import { useSignalRContext } from '../../components/SignalRContext';
 
 
 export default function NotificationsPage() {

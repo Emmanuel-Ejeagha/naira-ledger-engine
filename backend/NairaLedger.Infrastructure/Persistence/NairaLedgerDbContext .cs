@@ -13,6 +13,20 @@ public class NairaLedgerDbContext : IdentityDbContext<AppUser, AppRole, Guid>
 
     public NairaLedgerDbContext(DbContextOptions<NairaLedgerDbContext> options) : base(options) { }
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        PrepareForSave();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        PrepareForSave();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -37,7 +51,20 @@ public class NairaLedgerDbContext : IdentityDbContext<AppUser, AppRole, Guid>
             cfg.Property(o => o.EventType).IsRequired().HasMaxLength(256);
             cfg.Property(o => o.EventData).IsRequired().HasColumnType("jsonb");
             cfg.Property(o => o.CreatedAt).IsRequired();
+            cfg.Property(o => o.Attempts).IsRequired();
+            cfg.Property(o => o.Error).HasColumnType("text");
             cfg.HasIndex(o => o.ProcessedAt).HasFilter(null);
         });
+    }
+
+    private void PrepareForSave()
+    {
+        foreach (var entry in ChangeTracker.Entries<Wallet>().Where(e => e.State == EntityState.Modified))
+        {
+            entry.Entity.BumpVersion();
+        }
+
+        // Persist domain events in the same transaction as the aggregate changes.
+        OutboxMessageSaver.SaveOutboxMessages(this);
     }
 }

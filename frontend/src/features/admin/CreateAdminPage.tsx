@@ -6,16 +6,23 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/api-error';
+
+interface CreateAdminFormData {
+  email: string;
+  fullName: string;
+  password: string;
+}
 
 export default function CreateAdminPage() {
-  const { register, handleSubmit, reset } = useForm();
+  const { register, handleSubmit, reset } = useForm<CreateAdminFormData>();
   const mutation = useMutation({
-    mutationFn: (data: any) => apiClient.post('/admin/users/create-admin', data),
+    mutationFn: (data: CreateAdminFormData) => apiClient.post('/admin/users/create-admin', data),
     onSuccess: () => {
       toast.success('Admin created');
       reset();
     },
-    onError: (err: any) => toast.error(err.response?.data?.error || 'Creation failed'),
+    onError: (err: unknown) => toast.error(getApiErrorMessage(err, 'Creation failed')),
   });
 
   return (

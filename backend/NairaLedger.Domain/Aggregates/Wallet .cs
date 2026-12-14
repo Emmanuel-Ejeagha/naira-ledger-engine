@@ -111,13 +111,14 @@ public class Wallet : AggregateRoot
     public void RejectKyc()
     {
         KycLevel = KycLevel.Unverified;
-        UpdateVersion();
+        BumpVersion();
     }
 
     /// <summary>
-    /// Bump the concurrency token whenever any state changes.
+    /// Bumps the concurrency token. Called by the persistence layer for every
+    /// modified wallet, and by domain methods that mutate wallet state.
     /// </summary>
-    private void UpdateVersion()
+    public void BumpVersion()
     {
         Version = Guid.NewGuid();
     }
@@ -131,6 +132,6 @@ public class Wallet : AggregateRoot
         KycIdNumber = idNumber;
         KycIdType = idType;
         KycLevel = KycLevel.Tier1;
-        UpdateVersion();
+        BumpVersion();
     }
 }

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 export default function AdminReversalPage() {
   const [transactionId, setTransactionId] = useState('');
@@ -24,12 +25,12 @@ export default function AdminReversalPage() {
 
   const mutation = useMutation({
     mutationFn: (id: string) => reverseTransaction(id),
-    onSuccess: (data: any) => {
+    onSuccess: (data) => {
       toast.success(`Transaction reversed: ${data.reversalTransactionId}`);
       setTransactionId('');
     },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.error || 'Reversal failed');
+    onError: (err: unknown) => {
+      toast.error(getApiErrorMessage(err, 'Reversal failed'));
     },
     onSettled: () => setShowConfirm(false),
   });

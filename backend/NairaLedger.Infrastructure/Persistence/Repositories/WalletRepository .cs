@@ -23,8 +23,9 @@ public class WalletRepository : IWalletRepository, IUserWalletResolver
 
     public async Task<WalletOwnerInfo?> GetOwnerInfoAsync(Guid walletId, CancellationToken cancellationToken)
     {
+        // UserId is a value object, not an EF navigation. Including it makes EF
+        // throw during query translation; load the wallet first, then its owner.
         var wallet = await _context.Wallets
-            .Include(w => w.UserId) 
             .FirstOrDefaultAsync(w => w.Id == walletId, cancellationToken);
 
         if (wallet is null) return null;

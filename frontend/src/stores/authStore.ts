@@ -7,6 +7,10 @@ interface User {
   fullName: string;
 }
 
+interface RegisterResult {
+  message?: string;
+}
+
 interface AuthState {
   user: User | null;
   accessToken: string | null;
@@ -16,7 +20,7 @@ interface AuthState {
   emailConfirmed: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, fullName: string, password: string) => Promise<any>;
+  register: (email: string, fullName: string, password: string) => Promise<RegisterResult>;
   logout: () => void;
   hydrate: () => void;
   setWalletId: (id: string) => void;
@@ -85,7 +89,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   register: async (email, fullName, password) => {
-    const { data } = await apiClient.post('/auth/register', { email, fullName, password });
+    const { data } = await apiClient.post<RegisterResult>('/auth/register', { email, fullName, password });
     return data;
   },
 

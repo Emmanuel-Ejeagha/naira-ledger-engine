@@ -7,7 +7,7 @@
 /// <param name="Amount">NGN amount to credit.</param>
 /// <param name="IdempotencyKey">Unique key to prevent double‑funding.</param>
 public record FundWalletCommand(Guid WalletId, decimal Amount, string IdempotencyKey)
-    : IRequest<FundWalletResponse>, IIdempotentCommand;
+    : IRequest<FundWalletResponse>;
 
 /// <summary>
 /// Result of a funding operation.

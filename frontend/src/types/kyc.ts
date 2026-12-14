@@ -1,5 +1,5 @@
 export interface KycInfo {
-  kycLevel: string;
+  kycLevel: string | number;
   canSubmit: boolean;
 }
 

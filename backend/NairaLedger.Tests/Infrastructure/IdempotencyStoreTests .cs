@@ -8,45 +8,46 @@ public class IdempotencyStoreTests : IntegrationTestBase
     [Fact]
     public async Task StoreAndRetrieve_ShouldReturnSameResponse()
     {
-        var key = new IdempotencyKey(Guid.NewGuid().ToString());
-        var response = new IdempotentResponse(new { result = "ok" }, null);
+        var key = Guid.NewGuid().ToString();
+        var response = new TestIdempotentResponse(Guid.NewGuid(), "ok");
 
         await Store.StoreResponseAsync(key, response, CancellationToken.None);
         await UnitOfWork.SaveChangesAsync(); // persist
 
-        var retrieved = await Store.GetResponseAsync(key, CancellationToken.None);
-        retrieved.Should().NotBeNull();
-        retrieved!.Result.Should().BeEquivalentTo(new { result = "ok" });
+        var retrieved = await Store.GetResponseAsync<TestIdempotentResponse>(key, CancellationToken.None);
+        retrieved.Should().BeEquivalentTo(response);
     }
 
     [Fact]
     public async Task DuplicateKey_ShouldReturnFirstResponse()
     {
-        var key = new IdempotencyKey("dup-key-2");
-        var first = new IdempotentResponse("first", null);
-        var second = new IdempotentResponse("second", null);
+        var key = Guid.NewGuid().ToString();
+        var first = new TestIdempotentResponse(Guid.NewGuid(), "first");
+        var second = new TestIdempotentResponse(Guid.NewGuid(), "second");
 
         await Store.StoreResponseAsync(key, first, CancellationToken.None);
         await UnitOfWork.SaveChangesAsync();
 
-       
-        var retrieved = await Store.GetResponseAsync(key, CancellationToken.None);
-        retrieved!.Result.Should().Be("first");
+        var retrieved = await Store.GetResponseAsync<TestIdempotentResponse>(key, CancellationToken.None);
+        retrieved!.Message.Should().Be("first");
 
-        // Try to store second – it should be caught and not overwrite.
-        // We'll wrap in a try to confirm it doesn't corrupt.
-        try
+        // Use a second scope to model a concurrent request: its DbContext does not
+        // track the winning record, so the collision is detected by PostgreSQL.
+        Func<Task> duplicate = async () =>
         {
-            await Store.StoreResponseAsync(key, second, CancellationToken.None);
-            await UnitOfWork.SaveChangesAsync();
-        }
-        catch (DbUpdateException) // unique constraint
-        {
-            // Expected, ignore
-        }
+            using var scope = ServiceProvider.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService<IIdempotencyStore>();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
-        // Still returns first
-        var stillFirst = await Store.GetResponseAsync(key, CancellationToken.None);
-        stillFirst!.Result.Should().Be("first");
+            await store.StoreResponseAsync(key, second, CancellationToken.None);
+            await unitOfWork.SaveChangesAsync();
+        };
+
+        await duplicate.Should().ThrowAsync<DuplicateIdempotencyKeyException>();
+
+        var stillFirst = await Store.GetResponseAsync<TestIdempotentResponse>(key, CancellationToken.None);
+        stillFirst!.Message.Should().Be("first");
     }
+
+    private sealed record TestIdempotentResponse(Guid Id, string Message);
 }

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { MailCheck, Loader2, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 const COOLDOWN_SECONDS = 30;
 
@@ -49,8 +50,8 @@ export default function VerifyEmailSentPage() {
       await sendVerificationEmail(email);
       toast.success('Verification email resent!');
       setCooldown(COOLDOWN_SECONDS);
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to resend email');
+    } catch (err: unknown) {
+      toast.error(getApiErrorMessage(err, 'Failed to resend email'));
     } finally {
       setSending(false);
     }

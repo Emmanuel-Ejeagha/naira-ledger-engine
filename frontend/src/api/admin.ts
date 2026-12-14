@@ -2,7 +2,7 @@ import apiClient from './client';
 
 export interface PendingKycWallet {
   id: string;
-  userId: string;
+  userId: string | { value: string };
   tag: string | null;
   kycLevel: string;
   createdAt: string;
@@ -20,5 +20,9 @@ export const approveKyc = (walletId: string) =>
 export const rejectKyc = (walletId: string) =>
   apiClient.post(`/admin/kyc/reject/${walletId}`).then((res) => res.data);
 
+export interface ReversalResponse {
+  reversalTransactionId: string;
+}
+
 export const reverseTransaction = (transactionId: string) =>
-  apiClient.post(`/admin/transactions/${transactionId}/reverse`).then((res) => res.data);
+  apiClient.post<ReversalResponse>(`/admin/transactions/${transactionId}/reverse`).then((res) => res.data);

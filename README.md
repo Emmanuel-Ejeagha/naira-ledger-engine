@@ -65,7 +65,7 @@ All decisions are documented in [`docs/adr/`](docs/adr/):
 - **Immutable entries**: corrections only via reversal transactions.
 - **Decimal precision** (`decimal(18,2)`), never `float` or `double`.
 - **Idempotency keys** prevent duplicate funding/transfers.
-- **Concurrency safety** via optimistic locking (wallet version) and serializable transactions when necessary.
+- **Concurrency safety** via deterministic PostgreSQL wallet row locks and wallet version tokens.
 - **Negative balances** prevented unless explicitly allowed.
 - **Reversal window** of 30 minutes from transaction creation.
 - **Fraud velocity checks** automatically freeze wallets on high‑risk patterns.
@@ -131,7 +131,8 @@ naira-ledger-engine/
 │   └── diagrams/                         # ✅ Sequence, C4, ERD
 ├── docker-compose.yml
 ├── docker-compose.override.yml
-├── .github/workflows/dotnet.yml
+├── .github/workflows/ci.yml                  # Backend, frontend, audits, Docker build
+├── .github/workflows/deploy-aws.yml          # Manual-only OIDC deployment
 └── README.md
 ```
 
@@ -145,10 +146,12 @@ naira-ledger-engine/
 | **Application**   | ✅ Complete |
 | **Infrastructure**| ✅ Complete |
 | **WebApi**        | ✅ Complete |
-| **Tests**         | ✅ Full coverage (Domain, Application, Infrastructure integration tests) |
+| **Tests**         | ✅ Domain/Application unit tests and Docker-backed integration tests |
 | **Frontend**      | ✅ Complete (React + TypeScript, all features) |
 
-All layers are production‑ready. Zero placeholders. Zero TODOs.
+Production-readiness controls and AWS deployment assets are implemented. Live AWS,
+Paystack, SMTP, and externally hosted database validation still requires the target
+environment and credentials.
 
 ---
 
@@ -163,9 +166,9 @@ All layers are production‑ready. Zero placeholders. Zero TODOs.
 | Background Jobs  | Hangfire (PostgreSQL storage)           |
 | Auth             | JWT + ASP.NET Identity                  |
 | Validation       | FluentValidation                        |
-| Mediator         | MediatR 12                              |
+| Mediator         | MediatR 14                              |
 | Testing          | xUnit, FluentAssertions, Moq, Testcontainers |
-| Monitoring       | Serilog, Health checks (PostgreSQL, Redis, Hangfire), cron-job.org for uptime |
+| Monitoring       | Structured Serilog/CloudWatch logs, optional OpenTelemetry OTLP traces/metrics, PostgreSQL and Redis health checks |
 | Rate Limiting    | Built‑in ASP.NET Core Rate Limiting     |
 | Notifications    | SignalR (Long Polling)                  |
 | Payment Gateway  | Paystack (HTTP client)                 |
@@ -183,7 +186,7 @@ All layers are production‑ready. Zero placeholders. Zero TODOs.
 
 - .NET 10 SDK (10.0.100+)
 - Docker & Docker Compose
-- Node.js 20+ (for frontend)
+- Node.js 22+ (for frontend and CI parity)
 
 ### Clone & Run with Docker (Backend only)
 
@@ -191,23 +194,33 @@ All layers are production‑ready. Zero placeholders. Zero TODOs.
 git clone https://github.com/Emmanuel-Ejeagha/naira-ledger-engine.git
 cd naira-ledger-engine/backend
 
+# Create your local (git-ignored) environment file and set strong values
+cp .env.example .env
+# edit .env: set POSTGRES_PASSWORD and a random JWT_SECRET (32+ bytes)
+
 # Start the full stack (PostgreSQL, Redis, WebApi)
-docker-compose up -d --build
+docker compose up -d --build
 ```
 
 The API will be available at:
 - **HTTP**: `http://localhost:8080/swagger`
 - **HTTPS**: `https://localhost:8081/swagger`
 
-Migrations and seed data (admin user, system bank wallet) are applied automatically.
+Migrations and the system bank wallet are applied automatically. An administrator
+account is only created when `SEED_ADMIN_PASSWORD` is set in `.env`.
 
 ### Run Backend without Docker (local development)
 
 ```bash
 cd backend
 
-# Start PostgreSQL and Redis manually (or use Docker just for them)
-docker-compose up -d postgres redis
+# Export required configuration (never commit these values)
+export ConnectionStrings__DefaultConnection="Host=localhost;Database=NairaLedgerDev;Username=nairawallet;Password=..."
+export Jwt__Secret="$(openssl rand -base64 48)"
+export ASPNETCORE_ENVIRONMENT=Development
+
+# Start PostgreSQL and Redis (Docker can be used just for these)
+docker compose up -d postgres redis
 
 # Apply migrations
 dotnet ef database update --project NairaLedger.Infrastructure --startup-project NairaLedger.WebApi
@@ -216,7 +229,33 @@ dotnet ef database update --project NairaLedger.Infrastructure --startup-project
 dotnet run --project NairaLedger.WebApi
 ```
 
-Swagger: `http://localhost:5000/swagger` (or your configured port)
+Swagger: `http://localhost:5000/swagger` (or your configured port). If `Jwt__Secret`
+is omitted in Development, an ephemeral signing key is generated at startup and
+tokens are invalidated on restart.
+
+### Production Configuration
+
+Production startup fails fast unless the following are supplied through environment
+variables or a secret manager (for example AWS Secrets Manager / SSM Parameter Store):
+
+| Key | Requirement |
+|-----|-------------|
+| `ConnectionStrings__DefaultConnection` | PostgreSQL connection string; must not use development defaults |
+| `Jwt__Secret` | At least 32 random bytes; never a default value |
+| `Jwt__Issuer`, `Jwt__Audience` | Non-empty |
+| `Redis__ConnectionString` | `rediss://…` or `host:port` (TLS is enforced outside Development) |
+| `FrontendBaseUrl` | Absolute `https://` URL used in verification/reset links |
+| `Cors__AllowedOrigins__0…N` | One or more absolute `https://` origins |
+| `ReverseProxy__TrustForwardedHeaders` | `true` when running behind the AWS ALB |
+| `Swagger__Enabled` | Leave unset/false in production (Swagger is off by default) |
+| `Hangfire__DashboardEnabled` | Leave unset/false unless the admin-only dashboard is needed |
+| `Seed__AdminPassword` | Optional; set once to provision the administrator account |
+
+Do not commit real values. Copy `backend/.env.example` for local use only.
+
+For the manual ECS/Fargate task definition, OIDC deployment workflow, IAM/network
+requirements, and release checklist, see [`deploy/aws/README.md`](deploy/aws/README.md).
+No AWS resources are provisioned automatically.
 
 ### Run Frontend
 
@@ -226,7 +265,7 @@ npm install
 npm run dev
 ```
 
-The frontend will be available at `http://localhost:3000`. It proxies API calls to the backend (default `https://localhost:8081`). Adjust the proxy target in `vite.config.ts` if your backend runs on a different port.
+The frontend will be available at `http://localhost:3000`. Adjust the development proxy target in `vite.config.ts` when needed. Production API and SignalR URLs are supplied through `VITE_API_BASE_URL` and `VITE_HUB_URL` at build time.
 
 ### Run Tests
 
@@ -235,6 +274,14 @@ cd backend
 dotnet test
 ```
 
+### CI/CD
+
+The CI workflow verifies the .NET 10 SDK, restores dependencies, builds Release,
+runs the full test suite, blocks vulnerable NuGet/npm dependencies, validates the
+frontend, and builds the production Docker image without pushing it. AWS deployment
+is a separate manual-dispatch workflow using OIDC; CI never deploys or provisions
+AWS resources.
+
 ---
 
 ## 🌐 Deployed Application
@@ -242,7 +289,7 @@ dotnet test
 | Component   | URL |
 |-------------|-----|
 | **Frontend** | [https://naira-ledger-engine.vercel.app](https://naira-ledger-engine.vercel.app) |
-| **Backend API** | [https://naira-ledger-engine-1.onrender.com/swagger](https://naira-ledger-engine-1.onrender.com/swagger) |
+| **Backend API** | [https://naira-ledger-engine-1.onrender.com](https://naira-ledger-engine-1.onrender.com) |
 | **Health Check** | [https://naira-ledger-engine-1.onrender.com/health/live](https://naira-ledger-engine-1.onrender.com/health/live) |
 
 > The Render backend is kept alive 24/7 using **cron-job.org**, which pings the health endpoint every 5 minutes to prevent the free tier from sleeping.
@@ -251,13 +298,18 @@ dotnet test
 
 ## 📘 API Documentation & Testing
 
-Swagger UI is available at the above URLs. All endpoints are documented with summaries, descriptions, and response types.
+Swagger UI is enabled automatically in Development and can be enabled in other
+environments with `Swagger__Enabled=true`. It is disabled by default in production.
+All endpoints are documented with summaries, descriptions, and response types.
+
+The Hangfire dashboard (`/hangfire`) is restricted to authenticated users in the
+`Admin` role.
 
 ### 🔑 Step‑by‑Step Testing Guide (Swagger / Postman)
 
 #### 1. Register a user
 - `POST /api/v1/auth/register`
-- Body: `{ "email": "demo@nairawallet.ng", "fullName": "Demo User", "password": "Demo@1234" }`
+- Body: `{ "email": "demo@nairawallet.ng", "fullName": "Demo User", "password": "<your-strong-password>" }`
 - Save the `walletId`.
 
 #### 2. Login
@@ -287,8 +339,8 @@ Swagger UI is available at the above URLs. All endpoints are documented with sum
 - `GET /api/v1/transactions?walletId=...&pageSize=10`
 
 #### 9. KYC submission & admin approval
-- `POST /api/v1/kyc/submit` (user)
-- `POST /api/v1/kyc/approve` (admin: `admin@nairawallet.ng` / `Admin123!`)
+- `POST /api/v1/kyc/submit` (user; own wallet only)
+- `POST /api/v1/kyc/approve` (admin; sign in with the administrator account you provisioned via `Seed__AdminPassword`)
 
 #### 10. Real‑time notifications
 - Open two browsers, log in as two different users.
@@ -306,7 +358,7 @@ A Postman collection will be provided in `docs/api/`.
 
 - All monetary operations use `decimal(18,2)`.
 - Transaction construction enforces `SUM(debits) == SUM(credits)`.
-- Idempotency keys prevent double spending; stored in DB + Redis cache.
+- Idempotency keys prevent double spending; typed responses are stored transactionally in PostgreSQL.
 - Wallet balance derived from immutable ledger – never stored as mutable field.
 - Optimistic concurrency (`Version` token) prevents lost updates.
 - Fraud velocity checks freeze wallets automatically on high‑risk patterns.
@@ -327,9 +379,10 @@ A Postman collection will be provided in `docs/api/`.
 - [x] Admin panel (KYC approval, reversal, user management)
 - [x] Deployed frontend (Vercel)
 - [x] Deployed backend (Render)
-- [ ] Enhanced monitoring (OpenTelemetry, Grafana)
+- [x] Enhanced monitoring (OpenTelemetry, CloudWatch alarms guidance)
+- [ ] Grafana dashboards
 - [ ] PDF statements, CSV exports, QR payments (partially implemented)
-- [ ] Deployment scripts (Azure/AWS)
+- [x] AWS ECS/Fargate deployment assets (manual dispatch; no automatic provisioning)
 
 ---
 

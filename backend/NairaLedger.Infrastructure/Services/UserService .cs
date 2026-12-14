@@ -54,10 +54,15 @@ public class UserService : IUserService
 
     public async Task ValidatePasswordAsync(string email, string password, CancellationToken cancellationToken = default)
     {
-        var user = await _userManager.FindByEmailAsync(email) ?? throw new UnauthorizedAccessException("Invalid email or password");
-        var result = await _signInManager.CheckPasswordSignInAsync(user, password, true);
+        // Always return the same failure type/message regardless of whether the email
+        // exists, so callers cannot enumerate accounts through the login endpoint.
+        var user = await _userManager.FindByEmailAsync(email);
+        if (user is null)
+            throw new UnauthorizedAccessException("Invalid email or password.");
+
+        var result = await _signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (!result.Succeeded)
-            throw new InvalidOperationException("Invalid email or password.");
+            throw new UnauthorizedAccessException("Invalid email or password.");
     }
 
     public async Task VerifyEmailAsync(string email, string token, CancellationToken cancellationToken = default)

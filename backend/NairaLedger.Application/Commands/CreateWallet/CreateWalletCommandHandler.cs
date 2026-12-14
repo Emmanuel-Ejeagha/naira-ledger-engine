@@ -1,20 +1,35 @@
-﻿namespace NairaLedger.Application.Commands.CreateWallet;
+﻿using NairaLedger.Application.Exceptions;
+
+namespace NairaLedger.Application.Commands.CreateWallet;
 
 public class CreateWalletCommandHandler : IRequestHandler<CreateWalletCommand, CreateWalletResponse>
 {
     private readonly IWalletRepository _walletRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ICurrentUser _currentUser;
     private readonly ILogger<CreateWalletCommandHandler> _logger;
 
-    public CreateWalletCommandHandler(IWalletRepository walletRepository, IUnitOfWork unitOfWork, ILogger<CreateWalletCommandHandler> logger)
+    public CreateWalletCommandHandler(
+        IWalletRepository walletRepository,
+        IUnitOfWork unitOfWork,
+        ICurrentUser currentUser,
+        ILogger<CreateWalletCommandHandler> logger)
     {
         _walletRepository = walletRepository;
         _unitOfWork = unitOfWork;
+        _currentUser = currentUser;
         _logger = logger;
     }
 
     public async Task<CreateWalletResponse> Handle(CreateWalletCommand command, CancellationToken cancellationToken)
     {
+        // C-05: a caller may not create wallets for another user.
+        if (!_currentUser.IsAdmin &&
+            (_currentUser.UserId is null || command.UserId.Value != _currentUser.UserId.Value))
+        {
+            throw new ForbiddenAccessException("You are not authorized to create a wallet for another user.");
+        }
+
         var existingWallet = await _walletRepository.GetByUserIdAsync(command.UserId, cancellationToken);
         if (existingWallet is not null)
         {
