@@ -73,12 +73,14 @@ public static class DependencyInjection
         redisOptions.KeepAlive = 60;
         redisOptions.ReconnectRetryPolicy = new LinearRetry(5000);
 
-        if (!isDevelopment)
+        var useRedisTls = configuration.GetValue<bool>("Redis:UseTls");
+
+        redisOptions.Ssl = useRedisTls;
+
+        if (useRedisTls)
         {
-            // Production Redis (for example ElastiCache) requires TLS. A rediss:// URI
-            // already enables it; otherwise default to TLS for safety.
-            redisOptions.Ssl = true;
-            redisOptions.SslProtocols = System.Security.Authentication.SslProtocols.Tls12
+            redisOptions.SslProtocols =
+                System.Security.Authentication.SslProtocols.Tls12
                 | System.Security.Authentication.SslProtocols.Tls13;
         }
 
