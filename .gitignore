@@ -40,3 +40,4 @@
 !**/.env.example
 **/appsettings.*.local.json
 **/secrets.json
+/docs/aws-deploy.md

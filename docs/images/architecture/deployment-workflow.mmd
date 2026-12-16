@@ -1,0 +1,6 @@
+flowchart LR
+    SRC["Source code"] --> BUILD["Docker build (Dockerfile)"]
+    BUILD --> PUSH["Push image to ECR"]
+    PUSH --> REGISTER["Update ECS task definition"]
+    REGISTER --> DEPLOY["Deploy to Fargate"]
+    DEPLOY --> HEALTH["Verify /health/ready"]

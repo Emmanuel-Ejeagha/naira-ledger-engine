@@ -45,6 +45,33 @@ Domain (entities, value objects, domain events, repository interfaces)
 **Infrastructure** implements those interfaces using PostgreSQL, Redis, Hangfire, etc.  
 **WebApi** wires everything via dependency injection.
 
+### Architecture overview
+
+```mermaid
+flowchart LR
+    subgraph Client["Client"]
+        FE["React frontend (Vercel)"]
+    end
+
+    subgraph Backend[".NET 10 Web API"]
+        API["Naira Ledger API<br/>HTTP :8080"]
+        PG[("PostgreSQL 16")]
+        RD[("Redis 7")]
+    end
+
+    Paystack["Paystack (payments)"]
+    SendGrid["SendGrid (email)"]
+
+    FE -->|"HTTPS API calls"| API
+    API -->|"EF Core / Npgsql"| PG
+    API -->|"StackExchange.Redis"| RD
+    API -->|"initialize / verify"| Paystack
+    API -->|"transactional email"| SendGrid
+```
+
+Detailed application and AWS deployment diagrams are documented in
+[`docs/architecture.md`](docs/architecture.md).
+
 ### Key Architectural Decisions (ADR)
 
 All decisions are documented in [`docs/adr/`](docs/adr/):
@@ -243,7 +270,8 @@ variables or a secret manager (for example AWS Secrets Manager / SSM Parameter S
 | `ConnectionStrings__DefaultConnection` | PostgreSQL connection string; must not use development defaults |
 | `Jwt__Secret` | At least 32 random bytes; never a default value |
 | `Jwt__Issuer`, `Jwt__Audience` | Non-empty |
-| `Redis__ConnectionString` | `rediss://…` or `host:port` (TLS is enforced outside Development) |
+| `Redis__ConnectionString` | Redis connection string (`host:port` or `rediss://…`) |
+| `Redis__UseTls` | `true`/`false`; controls Redis TLS explicitly |
 | `FrontendBaseUrl` | Absolute `https://` URL used in verification/reset links |
 | `Cors__AllowedOrigins__0…N` | One or more absolute `https://` origins |
 | `ReverseProxy__TrustForwardedHeaders` | `true` when running behind the AWS ALB |
@@ -293,6 +321,54 @@ AWS resources.
 | **Health Check** | [https://naira-ledger-engine-1.onrender.com/health/live](https://naira-ledger-engine-1.onrender.com/health/live) |
 
 > The Render backend is kept alive 24/7 using **cron-job.org**, which pings the health endpoint every 5 minutes to prevent the free tier from sleeping.
+
+---
+
+## ☁️ AWS Cloud Deployment
+
+The backend has also been deployed to AWS as a hands-on cloud engineering exercise.
+
+Implemented AWS services:
+
+- **Amazon ECR** — private registry for the API Docker image.
+- **Amazon ECS (Fargate)** — runs the backend task without managing EC2 instances.
+- **AWS IAM** — dedicated task execution role for ECR image pull and CloudWatch writes.
+- **Amazon VPC** — public subnet with an internet gateway.
+- **Security Groups** — inbound TCP `8080` restricted to a single `/32` source.
+- **Amazon CloudWatch Logs** — centralized logs for the API, PostgreSQL, and Redis.
+
+Container architecture:
+
+- One ECS Fargate task runs three containers: the API, PostgreSQL 16, and Redis 7.
+- The API reaches PostgreSQL and Redis through `localhost` over the shared task network
+  namespace.
+- PostgreSQL and Redis are not publicly exposed.
+
+![AWS deployment architecture diagram](aws-deploy-diagram.png)
+
+Deployment verification:
+
+- `GET /health/ready` returned **Healthy** for overall status, PostgreSQL, and Redis.
+- Swagger/OpenAPI was accessed successfully during testing.
+
+Documentation:
+
+- [AWS deployment](docs/aws-deployment.md)
+- [Architecture](docs/architecture.md)
+- [Deployment troubleshooting](docs/troubleshooting.md)
+- [Screenshots checklist](docs/images/screenshots/README.md)
+
+Future improvements (not yet implemented):
+
+- HTTPS ingress through a load balancer or reverse proxy.
+- Private subnets with public IP assignment disabled.
+- Managed RDS PostgreSQL and managed Redis with TLS.
+- Secrets management and a dedicated application task role.
+- CloudWatch alarms and automated deployment with review gates.
+
+The Render deployment above and the AWS deployment are separate environments. See
+[`docs/aws-deployment.md`](docs/aws-deployment.md) for the full AWS journey and its
+limitations.
 
 ---
 
@@ -395,4 +471,3 @@ Please follow Clean Architecture rules. All financial code must be tested with x
 ## 📄 License
 
 MIT
-```

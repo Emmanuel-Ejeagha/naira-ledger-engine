@@ -1,0 +1,29 @@
+flowchart TB
+    Client["API client / Vercel frontend"]
+
+    subgraph VPC["Amazon VPC"]
+        IGW["Internet Gateway"]
+        subgraph PublicSubnet["Public subnet"]
+            Task["ECS Fargate task (awsvpc)"]
+            subgraph Containers["Shared network namespace"]
+                API["API container :8080"]
+                PG[("PostgreSQL 16 (internal)")]
+                RD[("Redis 7 (internal)")]
+            end
+        end
+    end
+
+    ECR[("Amazon ECR (private image)")]
+    IAM["IAM task execution role"]
+    CW["Amazon CloudWatch Logs"]
+
+    Client -->|"HTTP :8080 (restricted /32)"| IGW
+    IGW --> Task
+    API -->|"localhost:5432"| PG
+    API -->|"localhost:6379"| RD
+    ECR -. "image pull at deployment" .-> API
+    IAM -. "ECR pull + CloudWatch writes" .-> ECR
+    IAM -.-> CW
+    API --> CW
+    PG --> CW
+    RD --> CW

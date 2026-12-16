@@ -1,0 +1,19 @@
+flowchart LR
+    subgraph Client["Client"]
+        FE["React frontend (Vercel)"]
+    end
+
+    subgraph Backend[".NET 10 Web API"]
+        API["Naira Ledger API<br/>HTTP :8080"]
+        PG[("PostgreSQL 16")]
+        RD[("Redis 7")]
+    end
+
+    Paystack["Paystack (payments)"]
+    SendGrid["SendGrid (email)"]
+
+    FE -->|"HTTPS API calls"| API
+    API -->|"EF Core / Npgsql"| PG
+    API -->|"StackExchange.Redis"| RD
+    API -->|"initialize / verify"| Paystack
+    API -->|"transactional email"| SendGrid
